@@ -5,7 +5,7 @@ et crée un fichier **WAV 24 bits / 48 kHz dans Téléchargements**.
 
 Pas besoin de BlackHole ni de changer la sortie audio : l'app utilise ScreenCaptureKit d'Apple (macOS 13+).
 
-## Installer
+## Installer / mettre à jour
 
 Il faut les outils de développement d'Apple (une seule fois) :
 
@@ -13,25 +13,35 @@ Il faut les outils de développement d'Apple (une seule fois) :
 xcode-select --install
 ```
 
-Puis, dans le Terminal :
+Première installation :
 
 ```bash
+cd ~/Desktop
 git clone -b ccr-593e59df-vzk1dx https://github.com/feelingdiot/ma-premiere.-appli.git
 cd ma-premiere.-appli
-chmod +x build.sh
 ./build.sh install
+```
+
+Mise à jour (quand le code change) :
+
+```bash
+cd ~/Desktop/ma-premiere.-appli && git pull && ./build.sh install
 ```
 
 Au premier enregistrement, macOS demande l'autorisation :
 **Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran et de l'audio système** →
-active **SonCapture**, puis **quitte et relance l'app**.
+active **SonCapture**, puis **quitte et relance l'app**. Après une mise à jour, macOS peut redemander.
 
 ## Utiliser
 
-- **Capturer YouTube** : clique sur le gros bouton rouge (ou touche **espace**), lance la vidéo, reclique pour arrêter.
-- **Un MP3 / WAV** : glisse-le dans la zone pointillée (ou « Choisir un fichier… »).
-  L'app lance l'enregistrement, lit le fichier et s'arrête toute seule à la fin.
-- Le fichier apparaît dans Téléchargements : `Capture 2026-11-30 à 18.54.12.wav`.
-  Le bouton **Afficher** l'ouvre dans le Finder.
-
-⚠️ L'app capte **tout** le son du Mac : coupe les notifications pendant l'enregistrement.
+- **Source** : « Tout le Mac » ou **une seule appli** (ex. Chrome, Safari) pour ne pas enregistrer les notifications.
+- **Capturer YouTube** : gros bouton rouge (ou touche **espace**), lance la vidéo, reclique pour arrêter.
+- **Un MP3 / WAV** : glisse-le dans la zone pointillée. L'app enregistre, lit le fichier et s'arrête toute seule à la fin.
+- **Options** :
+  - *Couper les silences* : retire le blanc au début et à la fin (sous -60 dB).
+  - *Nommer avec le titre de la vidéo* : `Daft Punk - Around the World.wav` au lieu de la date.
+    (Pour un fichier déposé : `nom du fichier (capture).wav`.)
+- **Dernières captures** : écoute (▶︎), affichage dans le Finder, **glisser-déposer vers Ableton**,
+  clic droit pour retirer ou mettre à la corbeille.
+- **Barre des menus** : l'icône 〰︎ permet d'enregistrer sans ouvrir la fenêtre (elle devient ⏺ pendant l'enregistrement).
+  Fermer la fenêtre ne quitte pas l'app : utilise « Quitter SonCapture » dans ce menu.

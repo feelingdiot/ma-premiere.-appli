@@ -5,43 +5,29 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @ObservedObject var recorder: AudioRecorder
     @ObservedObject var player: FilePlayer
+    @ObservedObject var history: HistoryStore
+
+    @AppStorage(AudioRecorder.Keys.trimSilence) private var trimSilence = true
+    @AppStorage(AudioRecorder.Keys.useVideoTitle) private var useVideoTitle = true
     @State private var isDropTargeted = false
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
+            sourcePicker
+
             Text(statusText)
                 .font(.headline)
                 .foregroundStyle(recorder.isRecording ? .red : .primary)
 
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                Text(formatTime(recorder.elapsed))
+                Text(formatTime(recorder.elapsed, tenths: true))
                     .font(.system(size: 40, weight: .medium, design: .monospaced))
             }
 
             LevelBar(level: recorder.level)
                 .frame(height: 8)
 
-            Button(action: recorder.toggle) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(Color.secondary.opacity(0.4), lineWidth: 4)
-                        .frame(width: 84, height: 84)
-                    if recorder.isRecording {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.red)
-                            .frame(width: 32, height: 32)
-                    } else {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 64, height: 64)
-                    }
-                }
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.space, modifiers: [])
-            .disabled(recorder.isBusy)
-            .help(recorder.isRecording ? "Arrêter (espace)" : "Enregistrer le son du Mac (espace)")
+            recordButton
 
             dropZone
 
@@ -72,10 +58,23 @@ struct ContentView: View {
                     }
                 }
             }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Couper les silences au début et à la fin", isOn: $trimSilence)
+                Toggle("Nommer le fichier avec le titre de la vidéo YouTube", isOn: $useVideoTitle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .disabled(recorder.state != .idle)
+
+            historySection
         }
         .padding(24)
-        .frame(width: 380)
+        .frame(width: 420)
         .onAppear {
+            history.refresh()
+            recorder.refreshApps()
             player.onFinish = { [recorder, player] in
                 guard player.stopRecordingWhenDone else { return }
                 player.stopRecordingWhenDone = false
@@ -85,6 +84,47 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Morceaux de l'interface
+
+    private var sourcePicker: some View {
+        Picker("Capter :", selection: $recorder.selectedBundleID) {
+            Text("Tout le Mac").tag("")
+            Divider()
+            ForEach(recorder.apps) { app in
+                Text(app.name).tag(app.bundleID)
+            }
+            if !recorder.selectedAppIsRunning {
+                Text("\(recorder.sourceName) (fermée)").tag(recorder.selectedBundleID)
+            }
+        }
+        .disabled(recorder.state != .idle)
+        .help("Choisis une seule appli (ex. ton navigateur) pour ne pas enregistrer les notifications.")
+    }
+
+    private var recordButton: some View {
+        Button(action: recorder.toggle) {
+            ZStack {
+                Circle()
+                    .strokeBorder(Color.secondary.opacity(0.4), lineWidth: 4)
+                    .frame(width: 84, height: 84)
+                if recorder.isRecording {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.red)
+                        .frame(width: 32, height: 32)
+                } else {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 64, height: 64)
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.space, modifiers: [])
+        .disabled(recorder.isBusy)
+        .help(recorder.isRecording ? "Arrêter (espace)" : "Enregistrer (espace)")
     }
 
     private var dropZone: some View {
@@ -118,11 +158,35 @@ struct ContentView: View {
         } isTargeted: { isDropTargeted = $0 }
     }
 
+    @ViewBuilder
+    private var historySection: some View {
+        if !history.items.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Dernières captures")
+                    .font(.headline)
+                Text("Glisse une capture vers Ableton, le Finder…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(history.items) { item in
+                            HistoryRow(item: item, history: history)
+                        }
+                    }
+                }
+                .frame(maxHeight: 200)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - Actions
+
     private var statusText: String {
         switch recorder.state {
         case .idle: return "Prêt"
         case .starting: return "Démarrage…"
-        case .recording: return "● Enregistrement"
+        case .recording: return "● Enregistrement — \(recorder.sourceName)"
         case .stopping: return "Finalisation…"
         }
     }
@@ -145,6 +209,7 @@ struct ContentView: View {
                 guard recorder.isRecording else { return }
                 player.stopRecordingWhenDone = true
             }
+            recorder.playedFileName = url.deletingPathExtension().lastPathComponent
             do {
                 try player.play(url: url)
             } catch {
@@ -152,11 +217,51 @@ struct ContentView: View {
             }
         }
     }
+}
 
-    private func formatTime(_ time: TimeInterval) -> String {
-        let total = Int(time)
-        let tenths = Int((time - Double(total)) * 10)
-        return String(format: "%02d:%02d.%d", total / 60, total % 60, tenths)
+struct HistoryRow: View {
+    let item: HistoryStore.Item
+    @ObservedObject var history: HistoryStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                history.togglePreview(item)
+            } label: {
+                Image(systemName: history.playingURL == item.url ? "stop.fill" : "play.fill")
+                    .frame(width: 16)
+            }
+            .buttonStyle(.borderless)
+            .help(history.playingURL == item.url ? "Arrêter l'écoute" : "Écouter")
+
+            Image(systemName: "waveform")
+                .foregroundStyle(.secondary)
+            Text(item.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer()
+            Text(formatTime(item.duration, tenths: false))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.borderless)
+            .help("Afficher dans le Finder")
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+        .contentShape(Rectangle())
+        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .contextMenu {
+            Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            Button("Retirer de la liste") { history.remove(item) }
+            Divider()
+            Button("Mettre à la corbeille") { history.moveToTrash(item) }
+        }
     }
 }
 
@@ -174,4 +279,13 @@ struct LevelBar: View {
             }
         }
     }
+}
+
+func formatTime(_ time: TimeInterval, tenths: Bool) -> String {
+    let total = Int(time)
+    if tenths {
+        let tenth = Int((time - Double(total)) * 10)
+        return String(format: "%02d:%02d.%d", total / 60, total % 60, tenth)
+    }
+    return String(format: "%d:%02d", total / 60, total % 60)
 }
