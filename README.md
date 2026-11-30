@@ -30,7 +30,27 @@ cd ~/Desktop/ma-premiere.-appli && git pull && ./build.sh install
 
 Au premier enregistrement, macOS demande l'autorisation :
 **Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran et de l'audio système** →
-active **SonCapture**, puis **quitte et relance l'app**. Après une mise à jour, macOS peut redemander.
+active **SonCapture**, puis **quitte et relance l'app**.
+
+### « Pas l'autorisation » alors que la case est cochée ?
+
+macOS lie l'autorisation à la *signature* de l'app, qui change à chaque compilation.
+La case cochée correspond alors à l'ancienne version. Réinitialise :
+
+```bash
+killall SonCapture 2>/dev/null; tccutil reset ScreenCapture com.feelingdiot.SonCapture; open /Applications/SonCapture.app
+```
+
+### Ne plus jamais avoir à redonner l'autorisation (recommandé, une seule fois)
+
+Crée un certificat de signature local :
+
+1. Ouvre **Trousseau d'accès** (Cmd + Espace, « Trousseau »).
+2. Menu **Trousseau d'accès → Assistant de certification → Créer un certificat…**
+3. Nom : **`SonCapture Dev`** (exactement) · Type d'identité : **Racine auto-signée** · Type de certificat : **Signature de code** → **Créer**.
+4. Relance `./build.sh install` et donne l'autorisation une dernière fois.
+
+`build.sh` utilise automatiquement ce certificat : l'autorisation reste valable après chaque mise à jour.
 
 ## Utiliser
 
