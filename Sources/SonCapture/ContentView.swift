@@ -51,10 +51,14 @@ struct ContentView: View {
                         .font(.callout)
                         .foregroundStyle(.red)
                         .multilineTextAlignment(.center)
-                    Button("Ouvrir les Réglages de confidentialité") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                            NSWorkspace.shared.open(url)
+                    HStack {
+                        Button("Ouvrir les Réglages") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                NSWorkspace.shared.open(url)
+                            }
                         }
+                        Button("Relancer SonCapture", action: relaunchApp)
+                            .help("À faire après avoir activé l'autorisation : macOS ne l'applique qu'au redémarrage de l'app.")
                     }
                 }
             }
@@ -189,6 +193,16 @@ struct ContentView: View {
         case .recording: return "● Enregistrement — \(recorder.sourceName)"
         case .stopping: return "Finalisation…"
         }
+    }
+
+    /// Quitte et rouvre l'app (nécessaire pour que macOS applique l'autorisation).
+    private func relaunchApp() {
+        let path = Bundle.main.bundleURL.path
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
+        try? task.run()
+        NSApp.terminate(nil)
     }
 
     private func chooseFile() {
